@@ -1,17 +1,180 @@
 // SPDX-License-Identifier: MIT
 
 // SPDX-FileCopyrightText: 2020 Jannik Vogel
+// SPDX-FileCopyrightText: 2026 ergo720
 
 #include <windows.h>
+#include <xboxkrnl/xboxkrnl.h>
 
-BOOL IsBadWritePtr (LPVOID lp, UINT_PTR ucb)
+static BOOL HasWriteAccess (ULONG protect)
 {
-    // Windows appears to implement this by registering an SEH handler.
-    // The Microsoft implementation then probes each page.
-    // For Xbox, this is not suitable because `lp` potentially points at MMIO.
+    if (protect & PAGE_GUARD) {
+        return FALSE;
+    }
 
-    // FIXME: Walk allocations in region with NtQueryVirtualMemory and check write permission?
+    switch (protect & 0xFF) {
+    case PAGE_READWRITE:
+    case PAGE_WRITECOPY:
+    case PAGE_EXECUTE_READWRITE:
+    case PAGE_EXECUTE_WRITECOPY:
+        return TRUE;
 
-    // We disallow all access for now, because memory is potentially unsafe
-    return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+static BOOL HasReadAccess (ULONG protect)
+{
+    if (protect & PAGE_GUARD) {
+        return FALSE;
+    }
+
+    switch (protect & 0xFF) {
+    case PAGE_NOACCESS:
+    case PAGE_EXECUTE:
+        return FALSE;
+
+    default:
+        return TRUE;
+    }
+}
+
+BOOL WINAPI IsBadWritePtr (LPVOID lp, UINT_PTR ucb)
+{
+    UINT_PTR addr, end;
+
+    if (ucb == 0) {
+        return FALSE;
+    }
+
+    if (!lp) {
+        return TRUE;
+    }
+
+    addr = (UINT_PTR)lp;
+
+    if ((addr + (ucb - 1)) < addr) {
+        return TRUE;
+    }
+
+    end = addr + ucb;
+
+    while (addr < end) {
+        MEMORY_BASIC_INFORMATION mbi;
+        UINT_PTR next;
+
+        if (!NT_SUCCESS(NtQueryVirtualMemory((PVOID)addr, &mbi))) {
+            return TRUE;
+        }
+
+        if ((mbi.State != MEM_COMMIT) || !HasWriteAccess(mbi.Protect)) {
+            return TRUE;
+        }
+
+        next = (UINT_PTR)mbi.BaseAddress + mbi.RegionSize;
+        if (next <= addr) {
+            return TRUE;
+        }
+
+        addr = next;
+    }
+
+    return FALSE;
+}
+
+BOOL WINAPI IsBadReadPtr (const VOID *lp, UINT_PTR ucb)
+{
+    UINT_PTR addr, end;
+
+    if (ucb == 0) {
+        return FALSE;
+    }
+
+    if (!lp) {
+        return TRUE;
+    }
+
+    addr = (UINT_PTR)lp;
+
+    if ((addr + (ucb - 1)) < addr) {
+        return TRUE;
+    }
+
+    end = addr + ucb;
+
+    while (addr < end) {
+        MEMORY_BASIC_INFORMATION mbi;
+        UINT_PTR next;
+
+        if (!NT_SUCCESS(NtQueryVirtualMemory((PVOID)addr, &mbi))) {
+            return TRUE;
+        }
+
+        if ((mbi.State != MEM_COMMIT) || !HasReadAccess(mbi.Protect)) {
+            return TRUE;
+        }
+
+        next = (UINT_PTR)mbi.BaseAddress + mbi.RegionSize;
+        if (next <= addr) {
+            return TRUE;
+        }
+
+        addr = next;
+    }
+
+    return FALSE;
+}
+
+BOOL WINAPI IsBadCodePtr (FARPROC lpfn)
+{
+    return IsBadReadPtr((LPVOID)lpfn, 1);
+}
+
+BOOL WINAPI IsBadStringPtr (LPCSTR lpsz, UINT_PTR ucchMax)
+{
+    PBYTE addr;
+    UINT_PTR remaining;
+
+    if (ucchMax == 0) {
+        return FALSE;
+    }
+
+    if (!lpsz) {
+        return TRUE;
+    }
+
+    addr = (PBYTE)lpsz;
+    remaining = ucchMax;
+
+    while (remaining > 0) {
+        MEMORY_BASIC_INFORMATION mbi;
+        SIZE_T region_left;
+        PBYTE next;
+
+        if (!NT_SUCCESS(NtQueryVirtualMemory((PVOID)addr, &mbi))) {
+            return TRUE;
+        }
+
+        if ((mbi.State != MEM_COMMIT) || !HasReadAccess(mbi.Protect)) {
+            return TRUE;
+        }
+
+        next = (PBYTE)mbi.BaseAddress + mbi.RegionSize;
+        if (next <= addr) {
+            return TRUE;
+        }
+        region_left = next - addr;
+
+        while ((region_left > 0) && (remaining > 0)) {
+            if (*addr == 0) {
+                return FALSE;
+            }
+            addr++;
+            region_left--;
+            remaining--;
+        }
+    }
+
+    return FALSE;
 }

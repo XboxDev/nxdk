@@ -160,7 +160,10 @@ void SetLastError (DWORD error);
 
 void WINAPI OutputDebugStringA (LPCTSTR lpOutputString);
 
-BOOL IsBadWritePtr (LPVOID lp, UINT_PTR ucb);
+BOOL WINAPI IsBadWritePtr (LPVOID lp, UINT_PTR ucb);
+BOOL WINAPI IsBadReadPtr (const VOID *lp, UINT_PTR ucb);
+BOOL WINAPI IsBadCodePtr (FARPROC lpfn);
+BOOL WINAPI IsBadStringPtr (LPCSTR lpsz, UINT_PTR ucchMax);
 
 BOOL GetOverlappedResult (HANDLE hFile, LPOVERLAPPED lpOverlapped, LPDWORD lpNumberOfBytesTransferred, BOOL bWait);
 
