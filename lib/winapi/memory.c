@@ -56,6 +56,20 @@ SIZE_T VirtualQuery (LPCVOID lpAddress, PMEMORY_BASIC_INFORMATION lpBuffer, SIZE
     return sizeof(MEMORY_BASIC_INFORMATION);
 }
 
+BOOL VirtualProtect (LPVOID lpAddress, SIZE_T dwSize, DWORD flNewProtect, PDWORD lpflOldProtect)
+{
+    NTSTATUS status;
+
+    status = NtProtectVirtualMemory(&lpAddress, &dwSize, flNewProtect, lpflOldProtect);
+
+    if (!NT_SUCCESS(status)) {
+        SetLastError(RtlNtStatusToDosError(status));
+        return FALSE;
+    }
+
+    return TRUE;
+}
+
 VOID WINAPI ZeroMemory (PVOID Destination, SIZE_T length)
 {
     RtlZeroMemory(Destination, length);
