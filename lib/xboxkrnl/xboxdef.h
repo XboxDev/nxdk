@@ -42,6 +42,7 @@ typedef unsigned int SIZE_T, *PSIZE_T;
 
 typedef int BOOL, *PBOOL;
 typedef const char *PCSZ, *PCSTR, *LPCSTR;
+typedef const WCHAR *PCWSTR, *LPCWSTR;
 
 typedef ULONGLONG QUAD;
 

@@ -131,7 +131,7 @@ BOOL WINAPI IsBadCodePtr (FARPROC lpfn)
     return IsBadReadPtr((LPVOID)lpfn, 1);
 }
 
-BOOL WINAPI IsBadStringPtr (LPCSTR lpsz, UINT_PTR ucchMax)
+BOOL WINAPI IsBadStringPtrA (LPCSTR lpsz, UINT_PTR ucchMax)
 {
     PBYTE addr;
     UINT_PTR remaining;
@@ -172,6 +172,74 @@ BOOL WINAPI IsBadStringPtr (LPCSTR lpsz, UINT_PTR ucchMax)
             }
             addr++;
             region_left--;
+            remaining--;
+        }
+    }
+
+    return FALSE;
+}
+
+BOOL WINAPI IsBadStringPtrW (LPCWSTR lpsz, UINT_PTR ucchMax)
+{
+    PBYTE addr;
+    UINT_PTR remaining; // in WCHARs
+
+    if (ucchMax == 0) {
+        return FALSE;
+    }
+
+    if (!lpsz) {
+        return TRUE;
+    }
+
+    addr = (PBYTE)lpsz;
+    remaining = ucchMax;
+
+    while (remaining > 0) {
+        MEMORY_BASIC_INFORMATION mbi;
+        SIZE_T region_left;
+        PBYTE next;
+
+        if (!NT_SUCCESS(NtQueryVirtualMemory((PVOID)addr, &mbi))) {
+            return TRUE;
+        }
+
+        if ((mbi.State != MEM_COMMIT) || !HasReadAccess(mbi.Protect)) {
+            return TRUE;
+        }
+
+        next = (PBYTE)mbi.BaseAddress + mbi.RegionSize;
+        if (next <= addr) {
+            return TRUE;
+        }
+        region_left = next - addr;
+
+        // Consume whole WCHARs that fit entirely in this region
+        while ((region_left >= sizeof(WCHAR)) && (remaining > 0)) {
+            if (*(LPCWSTR)addr == 0) {
+                return FALSE;
+            }
+            addr += sizeof(WCHAR);
+            region_left -= sizeof(WCHAR);
+            remaining--;
+        }
+
+        // The next WCHAR straddles into the following region
+        if ((remaining > 0) && (region_left == 1)) {
+            MEMORY_BASIC_INFORMATION mbi2;
+
+            if (!NT_SUCCESS(NtQueryVirtualMemory((PVOID)(addr + 1), &mbi2))) {
+                return TRUE;
+            }
+
+            if ((mbi2.State != MEM_COMMIT) || !HasReadAccess(mbi2.Protect)) {
+                return TRUE;
+            }
+
+            if (*(LPCWSTR)addr == 0) {
+                return FALSE;
+            }
+            addr += sizeof(WCHAR);
             remaining--;
         }
     }
