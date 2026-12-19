@@ -160,7 +160,11 @@ void SetLastError (DWORD error);
 
 void WINAPI OutputDebugStringA (LPCTSTR lpOutputString);
 
-BOOL IsBadWritePtr (LPVOID lp, UINT_PTR ucb);
+BOOL WINAPI IsBadWritePtr (LPVOID lp, UINT_PTR ucb);
+BOOL WINAPI IsBadReadPtr (const VOID *lp, UINT_PTR ucb);
+BOOL WINAPI IsBadCodePtr (FARPROC lpfn);
+BOOL WINAPI IsBadStringPtrA (LPCSTR lpsz, UINT_PTR ucchMax);
+BOOL WINAPI IsBadStringPtrW (LPCWSTR lpsz, UINT_PTR ucchMax);
 
 BOOL GetOverlappedResult (HANDLE hFile, LPOVERLAPPED lpOverlapped, LPDWORD lpNumberOfBytesTransferred, BOOL bWait);
 
@@ -179,6 +183,7 @@ static inline PVOID SecureZeroMemory (PVOID ptr, SIZE_T cnt)
 
 #ifndef UNICODE
 #define OutputDebugString OutputDebugStringA
+#define IsBadStringPtr IsBadStringPtrA
 #else
 #error nxdk does not support the Unicode API
 #endif
